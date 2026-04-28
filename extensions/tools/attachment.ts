@@ -1,7 +1,7 @@
 import { Type } from "@mariozechner/pi-ai";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { GetConfig } from "../lib/config.js";
-import { jiraFetch, throwIfError } from "../lib/http.js";
+import { jiraFetch, jiraUpload, throwIfError } from "../lib/http.js";
 import { text, formatSize } from "../lib/output.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -30,16 +30,19 @@ export function registerAttachmentTool(
     name: "jira_attachment",
     label: "Jira Attachment",
     description:
-      "Download a Jira attachment by its ID. " +
-      "Use jira_read to get attachment IDs and metadata first. " +
-      "The attachment is saved to the specified output path (or current directory). " +
-      "For images (jpg, png, gif, webp), the content is also returned inline for viewing.",
-    promptSnippet: "Download a Jira issue attachment by ID",
+      "Upload or download a Jira attachment. " +
+      "To download: provide attachmentId and optional outputPath. " +
+      "To upload: provide issueKey and filePath. " +
+      "For images (jpg, png, gif, webp) downloaded, the content is also returned inline for viewing.",
+    promptSnippet: "Upload or download a Jira issue attachment",
     promptGuidelines: [
-      "Use jira_read first to get attachment IDs from the issue.",
+      "Use jira_read first to get attachment IDs from the issue (for download).",
+      "For upload, provide the issue key and local file path.",
     ],
     parameters: Type.Object({
-      attachmentId: Type.String({ description: "Attachment ID (e.g., 63899)" }),
+      attachmentId: Type.Optional(
+        Type.String({ description: "Attachment ID (e.g., 63899). Required for download." }),
+      ),
       outputPath: Type.Optional(
         Type.String({
           description:
@@ -47,13 +50,52 @@ export function registerAttachmentTool(
             "or a full file path. Defaults to current directory.",
         }),
       ),
+      issueKey: Type.Optional(
+        Type.String({ description: "Issue key (e.g., PROJ-123). Required for upload." }),
+      ),
+      filePath: Type.Optional(
+        Type.String({ description: "Local file path to upload. Required for upload." }),
+      ),
     }),
 
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const cfg = getConfig(ctx);
 
+      // ── Upload mode ─────────────────────────────────────────────
+      if (params.issueKey && params.filePath) {
+        const issueKey = params.issueKey.trim();
+        const filePath = path.resolve(ctx.cwd, params.filePath);
+
+        if (!fs.existsSync(filePath)) {
+          throw new Error(`File not found: ${filePath}`);
+        }
+
+        const fileBuffer = await fs.promises.readFile(filePath);
+        const fileName = path.basename(filePath);
+
+        // Upload via multipart form data
+        const response = await jiraUpload(
+          cfg,
+          `issue/${issueKey}/attachments`,
+          [{ name: "file", filename: fileName, content: fileBuffer }],
+          signal,
+        );
+        await throwIfError(response, `Failed to upload attachment to ${issueKey}`);
+
+        const attachments: any = await response.json();
+        const uploaded = Array.isArray(attachments) ? attachments[0] : attachments;
+
+        return text(
+          `Uploaded: ${fileName}\n` +
+          `Issue: ${issueKey}\n` +
+          `Attachment ID: ${String(uploaded.id)}\n` +
+          `Size: ${formatSize(Number(uploaded.size) || fileBuffer.length)}`,
+        );
+      }
+
+      // ── Download mode ───────────────────────────────────────────
       if (!params.attachmentId?.trim()) {
-        throw new Error("attachmentId is required and cannot be empty");
+        throw new Error("attachmentId is required for download (or provide issueKey + filePath for upload)");
       }
 
       // First get attachment metadata to know the filename and mime type

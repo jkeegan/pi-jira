@@ -10,6 +10,7 @@ import { registerProjectsTool } from "./tools/projects.js";
 import { registerFieldsTool } from "./tools/fields.js";
 import { registerUsersTool } from "./tools/users.js";
 import { registerAttachmentTool } from "./tools/attachment.js";
+import { registerTransitionTool } from "./tools/transition.js";
 
 export default function (pi: ExtensionAPI) {
   // Config is loaded lazily on first tool call so ctx.cwd is available
@@ -45,4 +46,5 @@ export default function (pi: ExtensionAPI) {
   registerFieldsTool(pi, getConfig);
   registerUsersTool(pi, getConfig);
   registerAttachmentTool(pi, getConfig);
+  registerTransitionTool(pi, getConfig);
 }

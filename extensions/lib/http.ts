@@ -34,6 +34,60 @@ export async function jiraFetch(
   }
 }
 
+export async function jiraUpload(
+  config: JiraConfig,
+  apiPath: string,
+  files: { name: string; filename: string; content: Buffer }[],
+  signal?: AbortSignal,
+): Promise<Response> {
+  const url = `${config.url}/rest/api/3/${apiPath}`;
+  const auth = Buffer.from(`${config.email}:${config.apiToken}`).toString("base64");
+
+  // Step 1: Get XSRF token cookie by calling /rest/api/3/myself
+  const xsrfResponse = await fetch(`${config.url}/rest/api/3/myself`, {
+    method: "GET",
+    headers: {
+      Authorization: `Basic ${auth}`,
+      Accept: "application/json",
+    },
+    signal,
+  });
+
+  if (!xsrfResponse.ok) {
+    throw new Error(`Failed to get XSRF token: ${xsrfResponse.status}`);
+  }
+
+  const xsrfCookie = xsrfResponse.headers.get("set-cookie");
+
+  // Step 2: Create FormData and upload
+  const formData = new FormData();
+  for (const file of files) {
+    const blob = new Blob([new Uint8Array(file.content)], { type: "application/octet-stream" });
+    formData.append(file.name, blob, file.filename);
+  }
+
+  const headers: Record<string, string> = {
+    Authorization: `Basic ${auth}`,
+    "X-Atlassian-Token": "no-check",
+  };
+
+  if (xsrfCookie) {
+    headers["Cookie"] = xsrfCookie;
+  }
+
+  try {
+    return await fetch(url, {
+      method: "POST",
+      headers,
+      body: formData,
+      signal,
+    });
+  } catch (err: any) {
+    if (err.name === "AbortError" || signal?.aborted) throw err;
+    throw new Error(`Connection error: ${err.message}`);
+  }
+}
+
 export async function throwIfError(response: Response, notFoundMsg?: string): Promise<void> {
   if (response.ok) return;
   if (response.status === 404 && notFoundMsg) throw new Error(notFoundMsg);
