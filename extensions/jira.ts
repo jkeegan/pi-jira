@@ -11,6 +11,9 @@ import { registerFieldsTool } from "./tools/fields.js";
 import { registerUsersTool } from "./tools/users.js";
 import { registerAttachmentTool } from "./tools/attachment.js";
 import { registerTransitionTool } from "./tools/transition.js";
+import { registerWatchTool } from "./tools/watch.js";
+import { registerUnwatchTool } from "./tools/unwatch.js";
+import { registerWatchersTool } from "./tools/watchers.js";
 
 export default function (pi: ExtensionAPI) {
   // Config is loaded lazily on first tool call so ctx.cwd is available
@@ -47,4 +50,7 @@ export default function (pi: ExtensionAPI) {
   registerUsersTool(pi, getConfig);
   registerAttachmentTool(pi, getConfig);
   registerTransitionTool(pi, getConfig);
+  registerWatchTool(pi, getConfig);
+  registerUnwatchTool(pi, getConfig);
+  registerWatchersTool(pi, getConfig);
 }
