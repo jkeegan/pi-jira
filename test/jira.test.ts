@@ -150,6 +150,8 @@ async function runTests(): Promise<void> {
       "jira_users",
       "jira_attachment",
       "jira_transition",
+      "jira_link",
+      "jira_unlink",
     ];
 
     for (const tool of expectedTools) {
@@ -211,6 +213,68 @@ async function runTests(): Promise<void> {
   } catch (err) {
     printResult("Transition listing test", false, String(err));
     failed += 1;
+  }
+
+  // ── Test 6: Link tool registers with correct parameters ─────
+  printSection("Test 6: Link tool registration");
+  try {
+    const mock = new PiExtensionMock({ cwd: "/tmp/test-jira" });
+    // @ts-expect-error - dynamic import in test context
+    const { registerLinkTool } = await import("../extensions/tools/link");
+
+    const mockConfig = () => {
+      throw new Error("No Jira config");
+    };
+
+    registerLinkTool(mock.getAPI(), mockConfig);
+
+    const tools = mock.getRegisteredTools();
+    assert(tools.includes("jira_link"), "Should register jira_link");
+    printResult("Link tool registered", true);
+
+    const metadata = mock.getRegisteredToolMetadata();
+    const tool = metadata.find((t) => t.name === "jira_link");
+    assert(tool !== undefined, "Tool metadata should exist");
+    assert(tool!.parameters !== undefined, "Tool should have parameters");
+    assert(tool!.parameters.properties.issueKey !== undefined, "Should have issueKey parameter");
+    assert(tool!.parameters.properties.targetKey !== undefined, "Should have targetKey parameter");
+    assert(tool!.parameters.properties.linkType !== undefined, "Should have linkType parameter");
+    printResult("Link tool has correct parameters", true);
+
+    passed += 2;
+  } catch (err) {
+    printResult("Link tool registration tests", false, String(err));
+    failed += 2;
+  }
+
+  // ── Test 7: Unlink tool registers with correct parameters ─────
+  printSection("Test 7: Unlink tool registration");
+  try {
+    const mock = new PiExtensionMock({ cwd: "/tmp/test-jira" });
+    // @ts-expect-error - dynamic import in test context
+    const { registerUnlinkTool } = await import("../extensions/tools/unlink");
+
+    const mockConfig = () => {
+      throw new Error("No Jira config");
+    };
+
+    registerUnlinkTool(mock.getAPI(), mockConfig);
+
+    const tools = mock.getRegisteredTools();
+    assert(tools.includes("jira_unlink"), "Should register jira_unlink");
+    printResult("Unlink tool registered", true);
+
+    const metadata = mock.getRegisteredToolMetadata();
+    const tool = metadata.find((t) => t.name === "jira_unlink");
+    assert(tool !== undefined, "Tool metadata should exist");
+    assert(tool!.parameters !== undefined, "Tool should have parameters");
+    assert(tool!.parameters.properties.linkId !== undefined, "Should have linkId parameter");
+    printResult("Unlink tool has correct parameters", true);
+
+    passed += 2;
+  } catch (err) {
+    printResult("Unlink tool registration tests", false, String(err));
+    failed += 2;
   }
 
   // ── Summary ────────────────────────────────────────────────────────

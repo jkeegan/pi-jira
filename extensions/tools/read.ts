@@ -20,6 +20,7 @@ const DEFAULT_FIELDS = [
   "description",
   "comment",
   "attachment",
+  "issuelinks",
 ];
 
 export function registerReadTool(
@@ -95,6 +96,20 @@ export function registerReadTool(
         lines.push("", `## Attachments (${attachments.length})`);
         for (const att of attachments) {
           lines.push(`- ${att.filename} (id: ${att.id}, ${att.mimeType}, ${formatSize(att.size ?? 0)})`);
+        }
+      }
+
+      // Issue links
+      const issueLinks: any[] = f.issuelinks ?? [];
+      if (issueLinks.length > 0) {
+        lines.push("", `## Issue Links (${issueLinks.length})`);
+        for (const link of issueLinks) {
+          const inward = link.inwardIssue?.key ?? "?";
+          const outward = link.outwardIssue?.key ?? "?";
+          const type = link.type?.name ?? "?";
+          const inwardName = link.type?.inward ?? "";
+          const outwardName = link.type?.outward ?? "";
+          lines.push(`- [${type}] ${inward} ${inwardName} ${outward} (${outwardName})`);
         }
       }
 
