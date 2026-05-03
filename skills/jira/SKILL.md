@@ -43,3 +43,32 @@ When passing field values in `jira_create` or `jira_edit`:
 - **Labels**: `["label1", "label2"]` (array of strings)
 - **Components**: `[{"name": "Component Name"}]`
 - **Description**: Provide as plain markdown string (converted to ADF automatically)
+
+## User Mentions
+
+To mention a user in a description or comment, use `<adf>` tags to embed ADF mention nodes:
+
+```markdown
+<adf>{"type":"mention","attrs":{"id":"USER_ACCOUNT_ID","text":"@User Name","userType":"APP"}}</adf>
+```
+
+**Steps to create a mention:**
+1. Look up the user's account ID using `jira_users` with their name
+2. Embed the mention node in your markdown using the `<adf>` tag syntax above
+
+**Example:**
+```
+Update for <adf>{"type":"mention","attrs":{"id":"abc123","text":"@Jeff Keegan","userType":"APP"}}</adf> — work is progressing.
+```
+
+Note: When reading mentions back via `jira_read`, they render as `@User Name` (plain text) — there is no visual distinction between a mention and plain `@text` in the markdown output.
+
+## Jira Ticket Smart Links (Inline Cards)
+
+To create a clickable smart link to a Jira ticket, use `<adf>` tags with an `inlineCard` node:
+
+```markdown
+<adf>{"type":"inlineCard","attrs":{"url":"https://your-instance.atlassian.net/browse/TICKET-123"}}</adf>
+```
+
+This renders as an inline card showing the ticket key, summary, and status.
