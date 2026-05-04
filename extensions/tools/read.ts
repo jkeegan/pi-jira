@@ -1,6 +1,8 @@
 import { Type } from "@mariozechner/pi-ai";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { GetConfig } from "../lib/config.js";
+import { extractProjectKey } from "../lib/config.js";
+import { getPermissionForProject, requireRead } from "../lib/permissions.js";
 import { jiraFetch, throwIfError } from "../lib/http.js";
 import { adfToMd } from "../lib/adf.js";
 import { text, truncate, rawJson, formatDate, formatSize, displayName, renderComment } from "../lib/output.js";
@@ -61,10 +63,16 @@ export function registerReadTool(
       ),
     }),
 
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+    async execute(_toolCallId, params, signal, ctx) {
       const cfg = getConfig(ctx);
       const wantComments = params.includeComments !== false;
       const requestedFields = params.fields ?? DEFAULT_FIELDS;
+
+      // Check permissions
+      const projectKey = extractProjectKey(params.issueKey);
+      const projectCfg = cfg.permissions;
+      const perm = getPermissionForProject(projectKey, projectCfg ?? null);
+      requireRead(perm, projectKey, projectKey);
 
       const qp = new URLSearchParams({ fields: requestedFields.join(",") });
       const response = await jiraFetch(cfg, "GET", `issue/${params.issueKey}?${qp}`, undefined, signal);

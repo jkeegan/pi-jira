@@ -1,6 +1,8 @@
 import { Type } from "@mariozechner/pi-ai";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { GetConfig } from "../lib/config.js";
+import { extractProjectKey } from "../lib/config.js";
+import { getPermissionForProject, requireWrite } from "../lib/permissions.js";
 import { jiraFetch, throwIfError } from "../lib/http.js";
 import { mdToAdf } from "../lib/adf.js";
 import { text, rawJson } from "../lib/output.js";
@@ -31,8 +33,14 @@ export function registerCommentTool(
       ),
     }),
 
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+    async execute(_toolCallId, params, signal, ctx) {
       const cfg = getConfig(ctx);
+
+      // Check write permission
+      const projectKey = extractProjectKey(params.issueKey);
+      const projectCfg = cfg.permissions;
+      const perm = getPermissionForProject(projectKey, projectCfg ?? null);
+      requireWrite(perm, projectKey, projectKey);
 
       const response = await jiraFetch(
         cfg,

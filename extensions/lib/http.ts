@@ -21,12 +21,13 @@ export async function jiraFetch(
   }
 
   try {
-    return await fetch(url, {
+    const result = await fetch(url, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
     });
+    return result;
   } catch (err: any) {
     // Let abort errors propagate so pi handles cancellation correctly
     if (err.name === "AbortError" || signal?.aborted) throw err;

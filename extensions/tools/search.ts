@@ -1,6 +1,8 @@
 import { Type } from "@mariozechner/pi-ai";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { GetConfig } from "../lib/config.js";
+import { extractProjectKey } from "../lib/config.js";
+import { getPermissionForProject, requireRead } from "../lib/permissions.js";
 import { jiraFetch, throwIfError } from "../lib/http.js";
 import { text, truncate, rawJson } from "../lib/output.js";
 
@@ -50,8 +52,21 @@ export function registerSearchTool(
       ),
     }),
 
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+    async execute(_toolCallId, params, signal, ctx) {
       const cfg = getConfig(ctx);
+
+      // Check permissions for projects explicitly mentioned in the JQL
+      const projectMatches = params.jql.matchAll(/project\s*=\s*([A-Z]+)/g);
+      const checkedProjects = new Set<string>();
+      for (const match of projectMatches) {
+        const projectKey = match[1];
+        if (!checkedProjects.has(projectKey)) {
+          checkedProjects.add(projectKey);
+          const projectCfg = cfg.permissions;
+          const perm = getPermissionForProject(projectKey, projectCfg ?? null);
+          requireRead(perm, projectKey, projectKey);
+        }
+      }
 
       const requestedFields = params.fields ?? DEFAULT_FIELDS;
       const limit = Math.min(params.maxResults ?? 20, 50);
@@ -70,18 +85,24 @@ export function registerSearchTool(
 
       if (params.raw) return rawJson(data);
 
-      const issues: any[] = data.issues ?? [];
+      // Filter out issues from projects with "none" permission
+      const projectCfg = cfg.permissions;
+      const filteredIssues = (data.issues ?? []).filter((issue: any) => {
+        const issueProjectKey = extractProjectKey(issue.key);
+        const perm = getPermissionForProject(issueProjectKey, projectCfg ?? null);
+        return perm !== "none";
+      });
 
-      if (issues.length === 0) {
+      if (filteredIssues.length === 0) {
         return text(`No issues found for JQL: ${params.jql}`);
       }
 
       const hasMore = data.nextPageToken && !data.isLast;
       const lines: string[] = [
-        `Found ${issues.length} issue(s)${hasMore ? " (more available)" : ""}:\n`,
+        `Found ${filteredIssues.length} issue(s)${hasMore ? " (more available)" : ""}:\n`,
       ];
 
-      for (const issue of issues) {
+      for (const issue of filteredIssues) {
         const f = issue.fields ?? {};
         lines.push(`${issue.id} ${issue.key} — ${f.summary ?? "(no summary)"}`);
       }

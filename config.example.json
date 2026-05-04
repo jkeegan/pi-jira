@@ -1,5 +1,12 @@
 {
   "url": "$JIRA_URL",
   "email": "$JIRA_EMAIL",
-  "apiToken": "$JIRA_API_TOKEN"
+  "apiToken": "$JIRA_API_TOKEN",
+  "permissions": {
+    "default": "none",
+    "projects": [
+      { "name": "FOO", "permission": "read-write" },
+      { "name": "BAR", "permission": "read-only" }
+    ]
+  }
 }

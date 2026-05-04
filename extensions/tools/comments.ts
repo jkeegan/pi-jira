@@ -1,6 +1,8 @@
 import { Type } from "@mariozechner/pi-ai";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { GetConfig } from "../lib/config.js";
+import { extractProjectKey } from "../lib/config.js";
+import { getPermissionForProject, requireRead } from "../lib/permissions.js";
 import { jiraFetch, throwIfError } from "../lib/http.js";
 import { text, truncate, rawJson, renderComment } from "../lib/output.js";
 
@@ -45,8 +47,14 @@ export function registerCommentsTool(
       ),
     }),
 
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+    async execute(_toolCallId, params, signal, ctx) {
       const cfg = getConfig(ctx);
+
+      // Check permissions
+      const projectKey = extractProjectKey(params.issueKey);
+      const projectCfg = cfg.permissions;
+      const perm = getPermissionForProject(projectKey, projectCfg ?? null);
+      requireRead(perm, projectKey, projectKey);
 
       const limit = Math.min(params.maxResults ?? 50, 100);
       const qp = new URLSearchParams({

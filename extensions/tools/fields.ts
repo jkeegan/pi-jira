@@ -1,6 +1,7 @@
 import { Type } from "@mariozechner/pi-ai";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { GetConfig, JiraConfig } from "../lib/config.js";
+import { getPermissionForProject, requireRead } from "../lib/permissions.js";
 import { jiraFetch, throwIfError } from "../lib/http.js";
 import { text, truncate, rawJson } from "../lib/output.js";
 
@@ -188,8 +189,13 @@ export function registerFieldsTool(
       ),
     }),
 
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+    async execute(_toolCallId, params, signal, ctx) {
       const cfg = getConfig(ctx);
+
+      // Check permissions
+      const projectCfg = cfg.permissions;
+      const perm = getPermissionForProject(params.projectKey, projectCfg ?? null);
+      requireRead(perm, params.projectKey, params.projectKey);
 
       const issueTypes = await fetchIssueTypes(cfg, params.projectKey, signal);
 

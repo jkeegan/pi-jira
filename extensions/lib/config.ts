@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
 import type { ExtensionContext } from "@mariozechner/pi-coding-agent";
+import type { PermissionConfig } from "./permissions.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -11,9 +12,18 @@ export interface JiraConfig {
   url: string;
   email: string;
   apiToken: string;
+  permissions?: PermissionConfig;
 }
 
 export type GetConfig = (ctx: ExtensionContext) => JiraConfig;
+
+/**
+ * Extract project key from an issue key (e.g., "FOO-123" -> "FOO").
+ */
+export function extractProjectKey(issueKey: string): string {
+  const match = issueKey.match(/^([A-Z]+)-/);
+  return match ? match[1] : issueKey;
+}
 
 // ---------------------------------------------------------------------------
 // Config loader
@@ -34,8 +44,9 @@ function resolveValue(value: string): string {
 }
 
 export function loadConfig(cwd: string): JiraConfig {
+  const safeCwd = typeof cwd === "string" && cwd.length > 0 ? cwd : process.cwd();
   const candidates = [
-    path.join(cwd, ".pi", "jira.json"),
+    path.join(safeCwd, ".pi", "jira.json"),
     path.join(os.homedir(), ".pi", "agent", "jira.json"),
   ];
 
@@ -43,7 +54,8 @@ export function loadConfig(cwd: string): JiraConfig {
   let configPath: string | null = null;
 
   for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
+    const exists = fs.existsSync(candidate);
+    if (exists) {
       raw = fs.readFileSync(candidate, "utf-8");
       configPath = candidate;
       break;
@@ -79,5 +91,37 @@ export function loadConfig(cwd: string): JiraConfig {
   if (!email) throw new Error(`"email" is missing or empty in ${configPath}`);
   if (!apiToken) throw new Error(`"apiToken" is missing or empty in ${configPath}`);
 
-  return { url: url.replace(/\/+$/, ""), email, apiToken };
+  // Parse permissions if present
+  let permissions: PermissionConfig | undefined = undefined;
+  const rawPermissions = parsed.permissions;
+  if (rawPermissions && typeof rawPermissions === "object") {
+    const defaultVal = String((rawPermissions as any).default ?? "read-write");
+    const projects = (rawPermissions as any).projects;
+    if (Array.isArray(projects)) {
+      const toPermissionLevel = (val: string): "none" | "read-only" | "read-write" => {
+        if (val === "read-only") return "read-only";
+        if (val === "none") return "none";
+        return "read-write";
+      };
+      permissions = {
+        default: toPermissionLevel(defaultVal),
+        projects: projects.map((p: any) => ({
+          name: String(p.name ?? ""),
+          permission: toPermissionLevel(String(p.permission ?? "read-write")),
+        })),
+      };
+    }
+  }
+
+  // Note: permissions config format:
+  // {
+  //   "default": "read-write",  // or "read-only" or "none"
+  //   "projects": [
+  //     { "name": "FOO", "permission": "read-write" },
+  //     { "name": "BAR", "permission": "none" }
+  //   ]
+  // }
+  // Project names are matched case-insensitively by name or issue key prefix.
+
+  return { url: url.replace(/\/+$/, ""), email, apiToken, permissions };
 }

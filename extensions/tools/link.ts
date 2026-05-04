@@ -1,6 +1,8 @@
 import { Type } from "@mariozechner/pi-ai";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { GetConfig } from "../lib/config.js";
+import { extractProjectKey } from "../lib/config.js";
+import { getPermissionForProject, requireWrite } from "../lib/permissions.js";
 import { throwIfError } from "../lib/http.js";
 import { text } from "../lib/output.js";
 
@@ -82,8 +84,17 @@ export function registerLinkTool(
       ),
     }),
 
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+    async execute(_toolCallId, params, signal, ctx) {
       const cfg = getConfig(ctx);
+
+      // Check write permission for both issues
+      const projectKey1 = extractProjectKey(params.issueKey);
+      const projectKey2 = extractProjectKey(params.targetKey);
+      const projectCfg = cfg.permissions;
+      const perm1 = getPermissionForProject(projectKey1, projectCfg ?? null);
+      const perm2 = getPermissionForProject(projectKey2, projectCfg ?? null);
+      requireWrite(perm1, projectKey1, projectKey1);
+      requireWrite(perm2, projectKey2, projectKey2);
 
       // Look up the link type to get inward/outward names
       const linkTypeInfo = await getLinkType(cfg, params.linkType);

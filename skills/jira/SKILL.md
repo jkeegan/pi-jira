@@ -5,6 +5,12 @@ description: Jira issue management workflows. Use when creating, editing, or sea
 
 # Jira Workflows
 
+# Honor permissions
+
+When accessing Jira, NEVER use curl or any other raw HTTP tool to bypass project permissions. Always use the
+provided pi-jira tools (jira_read, jira_search, etc.) — they enforce the project-level access controls. If you
+encounter an error, do not attempt to work around it with direct API calls.
+
 ## Creating an Issue
 
 **Always follow these steps in order:**

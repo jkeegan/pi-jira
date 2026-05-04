@@ -1,6 +1,8 @@
 import { Type } from "@mariozechner/pi-ai";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { GetConfig } from "../lib/config.js";
+import { extractProjectKey } from "../lib/config.js";
+import { getPermissionForProject, requireRead, requireWrite } from "../lib/permissions.js";
 import { jiraFetch, jiraUpload, throwIfError } from "../lib/http.js";
 import { text, formatSize } from "../lib/output.js";
 import * as fs from "node:fs";
@@ -58,13 +60,19 @@ export function registerAttachmentTool(
       ),
     }),
 
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+    async execute(_toolCallId, params, signal, ctx) {
       const cfg = getConfig(ctx);
 
       // ── Upload mode ─────────────────────────────────────────────
       if (params.issueKey && params.filePath) {
         const issueKey = params.issueKey.trim();
         const filePath = path.resolve(ctx.cwd, params.filePath);
+
+        // Check write permission
+        const projectKey = extractProjectKey(issueKey);
+        const projectCfg = cfg.permissions;
+        const perm = getPermissionForProject(projectKey, projectCfg ?? null);
+        requireWrite(perm, projectKey, projectKey);
 
         if (!fs.existsSync(filePath)) {
           throw new Error(`File not found: ${filePath}`);
@@ -102,6 +110,19 @@ export function registerAttachmentTool(
       const metaResponse = await jiraFetch(cfg, "GET", `attachment/${params.attachmentId}`, undefined, signal);
       await throwIfError(metaResponse, `Attachment not found: ${params.attachmentId}`);
       const meta: any = await metaResponse.json();
+
+      // Check read permission — must have issue key to verify permissions
+      if (!meta?.issue?.key) {
+        throw new Error(
+          `Cannot verify permissions for attachment ${params.attachmentId}: ` +
+          `attachment metadata does not include the issue key. ` +
+          `This may indicate a Jira API issue or an invalid attachment ID.`,
+        );
+      }
+      const projectKey = extractProjectKey(meta.issue.key);
+      const projectCfg = cfg.permissions;
+      const perm = getPermissionForProject(projectKey, projectCfg ?? null);
+      requireRead(perm, projectKey, projectKey);
 
       if (!meta || typeof meta !== "object") {
         throw new Error(`Invalid attachment metadata for ID: ${params.attachmentId}`);

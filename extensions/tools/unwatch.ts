@@ -1,6 +1,8 @@
 import { Type } from "@mariozechner/pi-ai";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 import type { GetConfig } from "../lib/config.js";
+import { extractProjectKey } from "../lib/config.js";
+import { getPermissionForProject, requireWrite } from "../lib/permissions.js";
 import { throwIfError } from "../lib/http.js";
 import { text } from "../lib/output.js";
 
@@ -31,8 +33,14 @@ export function registerUnwatchTool(
       ),
     }),
 
-    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+    async execute(_toolCallId, params, signal, ctx) {
       const cfg = getConfig(ctx);
+
+      // Check write permission
+      const projectKey = extractProjectKey(params.issueKey);
+      const projectCfg = cfg.permissions;
+      const perm = getPermissionForProject(projectKey, projectCfg ?? null);
+      requireWrite(perm, projectKey, projectKey);
 
       const url = `${cfg.url}/rest/api/3/issue/${params.issueKey}/watchers?accountId=${encodeURIComponent(params.accountId)}`;
       const auth = Buffer.from(`${cfg.email}:${cfg.apiToken}`).toString("base64");
